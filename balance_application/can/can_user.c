@@ -1,10 +1,11 @@
 #include "can_user.h"
 #include "main.h"
 #include "string.h"
-extern CAN_HandleTypeDef hcan1;
-extern CAN_HandleTypeDef hcan2;
-#define ABS(x) (((x)>0) ? (x) : (-(x)))
+extern CAN_HandleTypeDef hcan1;  // 底盘电机与超电的总线句柄
+extern CAN_HandleTypeDef hcan2;  // 底盘与云台之间的总线句柄
+#define ABS(x) (((x)>0) ? (x) : (-(x)))  // 返回输入的绝对值
 
+// 解包 3508 反馈帧的编码器、转速、电流和温度
 #define get_motor_measure(ptr,data)                                     \
 	{                                                                   \
         (ptr)->last_ecd = (ptr)->ecd;                                   \
@@ -23,6 +24,7 @@ extern CAN_HandleTypeDef hcan2;
 //        (ptr)->temperate = (data)[1];                                   \
 //    }
 
+// 解包云台发来的遥控量、键盘方向位和模式位
 #define get_gimbal_measure(ptr,data)					        \
 	{    											            \
 		(ptr)->x_rc_data=((data)[0]<<8)|((data)[1]);  			\
@@ -37,12 +39,14 @@ extern CAN_HandleTypeDef hcan2;
 		(ptr)->key_control=((data)[5]>>1)&1;  			        \
 	}                                                       \
                                                            
+// 从超电反馈帧读取电压，并由毫伏转换为伏
 #define get_cap_measure(ptr,data)                                      \
 	{                                                                  \
 	    (ptr)->V_cap_value=(fp32)(((data)[2]<<8)|((data)[3]))*0.001;   \
 	}
-motor_measure_t motor_gimbal[1];
-motor_measure_t motor_chassis[4];
+motor_measure_t motor_gimbal[1];  // 缓存云台转发的偏航编码器反馈
+motor_measure_t motor_chassis[4];  // 按电机编号存放四个 3508 的反馈
+// 缓存云台转发的底盘控制数据
 chassis_c_get_data_t mini_chassis = 
 {
 		0,
@@ -57,21 +61,21 @@ chassis_c_get_data_t mini_chassis =
 	    0,
 };
 	
-super_cap_t super_cap;
+super_cap_t super_cap;  // 缓存超级电容的电压反馈
 
-static uint8_t tx_data[8] = {0};
+static uint8_t tx_data[8] = {0};  // 发送缓存（预留）
 
-static CAN_TxHeaderTypeDef chassis_tx_message;
-static uint8_t chassis_can_send_data[8];
+static CAN_TxHeaderTypeDef chassis_tx_message;  // 电机控制帧的帧头
+static uint8_t chassis_can_send_data[8];  // 电机控制帧的数据区
 
-static CAN_TxHeaderTypeDef chassis_can_send_gimbal_msg;
-static uint8_t chassis_send_gimbal_data[8];
+static CAN_TxHeaderTypeDef chassis_can_send_gimbal_msg;  // 发给云台的裁判系统数据帧头
+static uint8_t chassis_send_gimbal_data[8];  // 发给云台的裁判系统数据区
 
-static CAN_TxHeaderTypeDef cap_can_send_msg;
-static uint8_t chassis_send_cap_data[8];
+static CAN_TxHeaderTypeDef cap_can_send_msg;  // 发给超电的帧头
+static uint8_t chassis_send_cap_data[8];  // 发给超电的功率上限和缓冲能量数据
 
-static CAN_TxHeaderTypeDef ramp_chassis_pitch;
-static uint8_t chassis_send_ramp_pitch[4];
+static CAN_TxHeaderTypeDef ramp_chassis_pitch;  // 底盘俯仰角帧的帧头
+static uint8_t chassis_send_ramp_pitch[4];  // 底盘俯仰角的浮点数据字节
 
 
 void get_9025_motor_ecd(motor_measure_t *ptr,uint8_t *data)                       
@@ -82,8 +86,8 @@ void get_9025_motor_ecd(motor_measure_t *ptr,uint8_t *data)
 /*can_recive*/
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 {
-   CAN_RxHeaderTypeDef rx_header;
-    uint8_t rx_data[8];
+   CAN_RxHeaderTypeDef rx_header;  // 本次接收的帧头
+    uint8_t rx_data[8];  // 本次接收的数据区
     HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data);
     if(hcan==&hcan1)  //不走滑环
     {
@@ -127,7 +131,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
         switch (rx_header.StdId)
         {
        
-        case 0x200:
+        case 0x200:  // 云台转发的偏航编码器反馈帧
         {
             get_9025_motor_ecd(&motor_gimbal[0],rx_data);
             break;
@@ -152,7 +156,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
 
 void CAN_cmd_chassis(int16_t motor1, int16_t motor2, int16_t motor3, int16_t motor4)
 {
-     uint32_t send_mail_box;
+     uint32_t send_mail_box;  // 记录发送邮箱的位掩码
     chassis_tx_message.StdId = CAN1_chassis_flag_id;
     chassis_tx_message.IDE = CAN_ID_STD;
     chassis_tx_message.RTR = CAN_RTR_DATA;
@@ -171,7 +175,7 @@ void CAN_cmd_chassis(int16_t motor1, int16_t motor2, int16_t motor3, int16_t mot
 
 void CAN_chassis_send_gimbal(RM_Referee_system_t *rm_data)
 {
-	uint32_t send_mail_box;
+	uint32_t send_mail_box;  // 记录发送邮箱的位掩码
     chassis_can_send_gimbal_msg.StdId =  CAN2_send_gimbal_msg;
     chassis_can_send_gimbal_msg.IDE = CAN_ID_STD;  //标准ID(11位数)
     chassis_can_send_gimbal_msg.RTR = CAN_RTR_DATA;  //请求（RTR）为数据帧
@@ -189,7 +193,7 @@ void CAN_chassis_send_gimbal(RM_Referee_system_t *rm_data)
 
 void CAN_cmd_cap(RM_Referee_system_t *rm_data)
 {
-	uint32_t send_mail_box;
+	uint32_t send_mail_box;  // 记录发送邮箱的位掩码
     cap_can_send_msg.StdId =  CAN1_send_cap_msg;
     cap_can_send_msg.IDE = CAN_ID_STD;    //标准ID(11位数)
     cap_can_send_msg.RTR = CAN_RTR_DATA;  //请求（RTR）为数据帧
@@ -212,7 +216,7 @@ void CAN_cmd_cap(RM_Referee_system_t *rm_data)
 void CAN_cmd_chassis_read(uint8_t id,int16_t current)
 {
     // CAN_TxHeaderTypeDef chassis_tx_message;             /**!< can通信发送协议头 */
-    uint32_t canTxMailbox= CAN_TX_MAILBOX0;
+    uint32_t canTxMailbox= CAN_TX_MAILBOX0;  // 发送邮箱位掩码，初值对应邮箱 0
 
     chassis_tx_message.StdId = 0x140+id;
     chassis_tx_message.IDE = CAN_ID_STD;
@@ -247,7 +251,7 @@ void CAN_cmd_chassis_read(uint8_t id,int16_t current)
 }
 void CAN_chassis_ramp_pitch_to_gimbal(fp32 pitch)
 {
-	uint32_t send_mail_box;
+	uint32_t send_mail_box;  // 记录发送邮箱的位掩码
     ramp_chassis_pitch.StdId =  CAN2_send_gimbal_pitch;
     ramp_chassis_pitch.IDE = CAN_ID_STD;    //标准ID(11位数)
     ramp_chassis_pitch.RTR = CAN_RTR_DATA;  //请求（RTR）为数据帧

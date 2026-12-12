@@ -17,7 +17,7 @@
     {                                                            \
         msg_output=0;                                            \
     }                                                            \
-}  //遥控器死区控制
+}  // 摇杆输入在死区内清零，超出死区时保留原值
 #define Limit_Max(input,max) \
 {                           \
     if(input>max)           \
@@ -28,12 +28,12 @@
     {                       \
         input=-max;         \
     }                       \
-}  //最大区间控制
-#define Abs(input) ((input) < 0 ? -(input) : (input))
+}  // 将变量限制在 -max 到 max 之间
+#define Abs(input) ((input) < 0 ? -(input) : (input))  // 返回输入的绝对值
 #define Sqrt(input)         \
 {                           \
     input=input*input;      \
-}  //开平方
+}  // 将变量原地平方
 
 static void Chassis_Init(chassis_control_t *mini_chassis_init);                                               //底盘初始化
 static void Chassis_Set_Mode(chassis_control_t *mini_chassis_set_mode);                                       //底盘模式设置
@@ -49,12 +49,12 @@ static void Chassis_Power_Speed_Control(chassis_control_t *hero_chassis_power_sp
 static void Chassis_Power_Feeback_Updata(chassis_control_t *chassis_power_feeback_updata);                    //功率反馈更新
 static void Chassis_Vector_To_Mecaum_Speed(chassis_control_t *chassis_vector_to_mecaum_speed);                //底盘向量转麦轮各电机速度
 static fp32 Motor_Ecd_To_Angle(uint16_t ecd,uint16_t ecd_zero_angle_set);                                     //电机角度转换
-fp32 sin_yaw =0.0f;
-fp32 cos_yaw =0.0f; 
-chassis_control_t hero_chassis;
+fp32 sin_yaw =0.0f;  // 云台与底盘相对偏航角的正弦
+fp32 cos_yaw =0.0f;  // 云台与底盘相对偏航角的余弦
+chassis_control_t hero_chassis;  // 底盘任务的控制状态和运行数据
 void Chassis_Task(void const * argument)
 {   vTaskDelay(MINI_CHASSIS_INIT_TIME);
-    portTickType currentTime;
+    portTickType currentTime;  // 记录每轮开始时的系统节拍（预留）
     Chassis_Init(&hero_chassis);
 	vTaskDelay(MINI_CHASSIS_INIT_TIME);
     while (1) 
@@ -108,8 +108,11 @@ static void Chassis_Init(chassis_control_t *mini_chassis_init)
 	mini_chassis_init->chassis_y_slope_rate=SLOPE_CHASSIS_Y_RETA;
 	mini_chassis_init->chassis_w_slope_accl=SLOPE_CHASSIS_W_ACCL;
 	mini_chassis_init->chassis_w_slope_rate=SLOPE_CHASSIS_W_RETA;
+    // 轮速环初始参数，依次为比例、积分、微分
     const fp32 chassis_motor_speed_pid[3]={CHASSIS_SPEED_PID_P,CHASSIS_SPEED_PID_I,CHASSIS_SPEED_PID_D};
+    // 云台跟随角度环参数，顺序同上
     const fp32 chassis_follow_gimbal_pid[3]={CHASSIS_FOLLOW_GIMBAL_PID_P,CHASSIS_FOLLOW_GIMBAL_PID_I,CHASSIS_FOLLOW_GIMBAL_PID_D};
+	// 缓冲能量控制参数，顺序同上
 	const fp32 chassis_buffer_pid[3]={BUFFER_PID_P,BUFFER_PID_I,BUFFER_PID_D};
     /*电机指针初始化*/
     for(int i=0;i<4;i++)
@@ -186,15 +189,15 @@ static void Chassis_Set_Mode(chassis_control_t *mini_chassis_set_mode)
 				mini_chassis_set_mode->chassis_top_mode=TOP_ON;
 		}
 		/*掉头模式*/
-		mini_chassis_set_mode->chassis_follow.gimbal_change_last=mini_chassis_set_mode->chassis_follow.gimbal_change;
-		if(mini_chassis_set_mode->chassis_gimbal_can_data->follow_mode==0)
-		{
-			mini_chassis_set_mode->chassis_follow.gimbal_change=CHASSIS_FOLLOW_GIMABL_NOMAL;
-		}
-		else if(mini_chassis_set_mode->chassis_gimbal_can_data->follow_mode==1)
-		{
-			mini_chassis_set_mode->chassis_follow.gimbal_change=CHASSIS_FOLLOW_GIMABL_CHANGE;
-		}
+		// mini_chassis_set_mode->chassis_follow.gimbal_change_last=mini_chassis_set_mode->chassis_follow.gimbal_change;
+		// if(mini_chassis_set_mode->chassis_gimbal_can_data->follow_mode==0)
+		// {
+		// 	mini_chassis_set_mode->chassis_follow.gimbal_change=CHASSIS_FOLLOW_GIMABL_NOMAL;
+		// }
+		// else if(mini_chassis_set_mode->chassis_gimbal_can_data->follow_mode==1)
+		// {
+		// 	mini_chassis_set_mode->chassis_follow.gimbal_change=CHASSIS_FOLLOW_GIMABL_CHANGE;
+		// }
 }
 
 static void Chassis_Mode_Change_Feedback_Change(chassis_control_t *mini_chassis_mode_change_feedback_change)
@@ -220,7 +223,6 @@ static void Chassis_Feedback_Updata(chassis_control_t *mini_chassis_feedback_upd
 	{   
 		if(mini_chassis_feedback_updata->gimbal_yaw_motor->ecd==0)
 		{
-			
 			mini_chassis_feedback_updata->relative_angle=Motor_Ecd_To_Angle(mini_chassis_feedback_updata->gimbal_yaw_motor->last_ecd,YAW_ZERO_ANGLE_SET);
 		}
 		mini_chassis_feedback_updata->relative_angle=Motor_Ecd_To_Angle(mini_chassis_feedback_updata->gimbal_yaw_motor->ecd,YAW_ZERO_ANGLE_SET);
@@ -272,6 +274,7 @@ static void Chassis_Control_Cacl(chassis_control_t *mini_chassis_control_cacl)
     {
         return;
     }
+    // 四轮带符号转速的平均值取绝对值，用于调整轮速环参数
     fp32 speed_ave=fabs(mini_chassis_control_cacl->chassis_motor[0].speed_rpm+mini_chassis_control_cacl->chassis_motor[1].speed_rpm+mini_chassis_control_cacl->chassis_motor[2].speed_rpm+mini_chassis_control_cacl->chassis_motor[3].speed_rpm)/4;
     for (uint8_t i = 0; i < 4; i++)
     {
@@ -299,8 +302,8 @@ static void Chassis_Control_Cacl(chassis_control_t *mini_chassis_control_cacl)
 
 static void Chassis_Action_To_Control_Cacl(chassis_control_t *mini_chassis_action_to_control_cacl)
 {
-    fp32 vx=0;
-	fp32 vy=0;
+    fp32 vx=0;  // 坐标旋转前暂存的纵向给定
+	fp32 vy=0;  // 坐标旋转前暂存的横向给定
     if(mini_chassis_action_to_control_cacl == NULL)
     {
         return;
@@ -480,21 +483,21 @@ static void Chassis_Power_Speed_Control(chassis_control_t *hero_chassis_power_sp
     {
         return;
     }
-	static fp32 rm_chassis_power_limit =55.0f;  //p_max  来自RM
-	static fp32 rm_chassis_power_buffer = 60.0f; //p_buff 来自RM
-	static fp32 user_chassis_power = 0.0f;      //当前电机所需消耗
-	static fp32 chassis_power_max = 0.0f;       //最大可放功率
-	static fp32 chassis_cap_gain=0.0f;         //开启超电功率
-	static fp32 chassis_buffer_rm_max=0.0f;    //缓冲上限
-	static fp32 chassos_buffer_rm_use=0.0f;    //用户使用缓冲功率
-	static fp32 chassis_motor_i1=0.0f;         //电机的电流解1
-	static fp32 chassis_motor_i2=0.0f;              //电机的电流解2
-	static fp32 a=0.0f;							   //方程a项
-	static fp32 b=0.0f;							   //方程b项	
-	static fp32 c=0.0f;							   //方程c项	
-	static fp32 result=0.0f;                        //中间平方根结果
-	static fp32 numerator=0.0f;                     //衰减分子
-	static fp32 denominator=0.0f;                   //衰减分母
+	static fp32 rm_chassis_power_limit =55.0f;  // 裁判系统下发的底盘功率上限（W）
+	static fp32 rm_chassis_power_buffer = 60.0f; // 裁判系统当前缓冲能量（J）
+	static fp32 user_chassis_power = 0.0f;      // 四轮电机的总需求功率（W）
+	static fp32 chassis_power_max = 0.0f;       // 计入超电和缓冲修正后的可用功率（W）
+	static fp32 chassis_cap_gain=0.0f;         // 超电模式和电压条件满足时的附加功率（W）
+	static fp32 chassis_buffer_rm_max=0.0f;    // 记录当前档位的缓冲能量上限（J）
+	static fp32 chassos_buffer_rm_use=0.0f;    // 当前缓冲能量减去该档位的使用基准（J）
+	static fp32 chassis_motor_i1=0.0f;         // 限功率时反解的第一个电流候选值（A）
+	static fp32 chassis_motor_i2=0.0f;              // 限功率时反解的第二个电流候选值（A）
+	static fp32 a=0.0f;							   // 电流方程的二次项系数
+	static fp32 b=0.0f;							   // 电流方程的一次项系数
+	static fp32 c=0.0f;							   // 电流方程的常数项
+	static fp32 result=0.0f;                        // 电流方程判别式的平方根
+	static fp32 numerator=0.0f;                     // 功率衰减比例的分子（预留）
+	static fp32 denominator=0.0f;                   // 功率衰减比例的分母（预留）
 	if(hero_chassis_power_speed_control->chassis_cap_mode==CAP_ON&&hero_chassis_power_speed_control->super_cap->V_cap_value>=19)
 	{
 		chassis_cap_gain=200;
@@ -580,9 +583,9 @@ static void Chassis_Power_Feeback_Updata(chassis_control_t *chassis_power_feebac
 
 static void Chassis_Vector_To_Mecaum_Speed(chassis_control_t *chassis_vector_to_mecaum_speed)
 {
-    static fp32 vx_set=0.0f;
-    static fp32 vy_set=0.0f;
-    static fp32 wz_set=0.0f;
+    static fp32 vx_set=0.0f;  // 分配到各轮的纵向速度分量
+    static fp32 vy_set=0.0f;  // 分配到各轮的横向速度分量
+    static fp32 wz_set=0.0f;  // 旋转给定乘力臂后的轮速分量
     if(chassis_vector_to_mecaum_speed == NULL)
     {
         return;
@@ -598,7 +601,7 @@ static void Chassis_Vector_To_Mecaum_Speed(chassis_control_t *chassis_vector_to_
 
 static fp32 Motor_Ecd_To_Angle(uint16_t ecd,uint16_t ecd_zero_angle_set)
 {
-    int32_t relative_ecd=ecd-ecd_zero_angle_set;
+    int32_t relative_ecd=ecd-ecd_zero_angle_set;  // 相对零点的编码器计数差，随后做回绕修正
     if(relative_ecd>HALF_ECD_RANGE)
     {
         relative_ecd-=ECD_RANGE;

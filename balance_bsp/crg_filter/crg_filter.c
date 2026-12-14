@@ -71,7 +71,7 @@ fp32 slope_plan(slope_plan_t *slope_plan)
 		}
 		else if(*(slope_plan->target)<slope_plan->now_plan) //Áã¸º¼ÓËÙ
 		{
-			if(__fabs(*(slope_plan->target)>slope_plan->now_plan)>slope_plan->accl_velocity)
+			if(__fabs(*(slope_plan->target)-slope_plan->now_plan)>slope_plan->accl_velocity)
 			{
 				slope_plan->out-=slope_plan->accl_velocity;
 			}

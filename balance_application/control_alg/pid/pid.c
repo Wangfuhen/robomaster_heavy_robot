@@ -34,6 +34,30 @@ void pid_init(pid_type_def *user_pid,uint8_t mode ,const fp32 PID[3],fp32 max_ou
 
 }
 
+
+void pid_init_chassis_Mecanum(pid_type_def *user_pid,uint8_t mode ,const fp32 PID[3],fp32 max_out,fp32 max_pout,fp32 max_iout)  //完成对pid结构体的初始化传递参数，进而简化代码
+{
+    if(user_pid==NULL||PID==NULL)
+    {
+        return;
+    }
+    else
+    {
+    user_pid->kp=PID[0];
+    user_pid->ki=PID[1];
+    user_pid->kd=PID[2];
+    user_pid->mode=mode;
+    user_pid->max_out=max_out;
+    user_pid->max_iout=max_iout;;
+    user_pid->max_pout=max_pout;
+    user_pid->dbuf[0]=user_pid->dbuf[1]=user_pid->dbuf[2]=0.0f;
+    user_pid->error[0]=user_pid->error[0]=user_pid->error[0]=0.0f;
+    user_pid->dout=user_pid->iout=user_pid->pout=user_pid->out=0.0f;
+    }
+
+}
+
+
 void pid_clear(pid_type_def *user_pid)  //对pid结构体清算归零 
 {
     if(user_pid==NULL)

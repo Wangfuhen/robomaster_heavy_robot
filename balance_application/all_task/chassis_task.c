@@ -402,7 +402,7 @@ static void Chassis_Action_To_Control_Cacl(chassis_control_t *mini_chassis_actio
 	mini_chassis_action_to_control_cacl->wz_set=First_Lpf_Calc(&mini_chassis_action_to_control_cacl->chassis_cmd_wz_lpf,mini_chassis_action_to_control_cacl->wz_set);
     mini_chassis_action_to_control_cacl->vx_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_vx);
     mini_chassis_action_to_control_cacl->vy_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_vy);
-    //mini_chassis_action_to_control_cacl->wz_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_w);
+    mini_chassis_action_to_control_cacl->wz_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_w);
     Chassis_Vector_To_Mecaum_Speed(mini_chassis_action_to_control_cacl);
 }
 

@@ -55,7 +55,7 @@
 #define RIGHT        0               // 右拨杆下标配置（预留）
 #define ACTION_FLAG  80              // 摇杆触发动作的阈值（预留）
 #define RC_X_SENSE   48              // 纵向遥控量到速度给定的倍率
-#define RC_Y_SENSE   0.5              // 横向遥控量到速度给定的倍率
+#define RC_Y_SENSE   48              // 横向遥控量到速度给定的倍率
 
 
 /* 底盘键盘控制位 */
@@ -136,9 +136,9 @@
 #define LPF_CHASSIS_Y                        0.08f  // 横向指令低通时间常数（s，仅初始化）
 #define LPF_CHASSIS_Z                        0.02f  // 旋转指令低通时间常数（s）
 
-#define SLOPE_CHASSIS_X_ACCL                 500.5f  // 纵向给定每次加速的步长
+#define SLOPE_CHASSIS_X_ACCL                 1000.5f  // 纵向给定每次加速的步长
 #define SLOPE_CHASSIS_X_RETA                 1000.5f  // 纵向给定每次减速的步长
-#define SLOPE_CHASSIS_Y_ACCL                 500.5f  // 横向给定每次加速的步长
+#define SLOPE_CHASSIS_Y_ACCL                 1000.5f  // 横向给定每次加速的步长
 #define SLOPE_CHASSIS_Y_RETA                 1000.5f  // 横向给定每次减速的步长
 #define SLOPE_CHASSIS_W_ACCL                 5.5f  // 旋转给定每次加速的步长（预留）
 #define SLOPE_CHASSIS_W_RETA                 1.5f  // 旋转给定每次减速的步长（预留）

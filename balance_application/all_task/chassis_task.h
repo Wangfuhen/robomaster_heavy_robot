@@ -136,8 +136,8 @@
 #define LPF_CHASSIS_Y                        0.08f  // 横向指令低通时间常数（s，仅初始化）
 #define LPF_CHASSIS_Z                        0.02f  // 旋转指令低通时间常数（s）
 
-#define SLOPE_CHASSIS_X_ACCL                 8.5f  // 纵向给定每次加速的步长
-#define SLOPE_CHASSIS_X_RETA                 19.5f  // 纵向给定每次减速的步长
+#define SLOPE_CHASSIS_X_ACCL                 500.5f  // 纵向给定每次加速的步长
+#define SLOPE_CHASSIS_X_RETA                 1000.5f  // 纵向给定每次减速的步长
 #define SLOPE_CHASSIS_Y_ACCL                 500.5f  // 横向给定每次加速的步长
 #define SLOPE_CHASSIS_Y_RETA                 1000.5f  // 横向给定每次减速的步长
 #define SLOPE_CHASSIS_W_ACCL                 5.5f  // 旋转给定每次加速的步长（预留）

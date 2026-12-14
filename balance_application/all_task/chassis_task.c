@@ -387,7 +387,7 @@ static void Chassis_Action_To_Control_Cacl(chassis_control_t *mini_chassis_actio
 	}
 	if(mini_chassis_action_to_control_cacl->chassis_top_mode==TOP_OFF)
 	{
-		if(__fabs(mini_chassis_action_to_control_cacl->wz_set)>800)
+		if(__fabs(mini_chassis_action_to_control_cacl->wz_set)>800)//
 		{
 			mini_chassis_action_to_control_cacl->vx_set= mini_chassis_action_to_control_cacl->vx_set*0.8;
 		}

@@ -125,7 +125,7 @@ static void Chassis_Init(chassis_control_t *mini_chassis_init)
     /*PID初始化*/
     for(int i=0;i<4;i++)
     {
-         pid_init_chassis_Mecanum(&mini_chassis_init->chassis_speed_pid[i],PID_DELTA,chassis_motor_speed_pid,CHASSIS_SPEED_PID_MAX_OUT,CHASSIS_SPEED_PID_MAX_P_OUT,CHASSIS_SPEED_PID_MAX_I_OUT);
+         pid_init(&mini_chassis_init->chassis_speed_pid[i],PID_DELTA,chassis_motor_speed_pid,CHASSIS_SPEED_PID_MAX_OUT,CHASSIS_SPEED_PID_MAX_I_OUT);
     }
     pid_init(&mini_chassis_init->chassis_follow_gimbal_pid,PID_POSITION,chassis_follow_gimbal_pid,CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT,CHASSIS_FOLLOW_GIMBAL_PID_MAX_I_OUT);
     pid_init(&mini_chassis_init->rm_buffer_control_pid,PID_POSITION,chassis_buffer_pid,BUFFER_PID_MAX_OUT,BUFFER_PID_MAX_I_OUT);
@@ -219,7 +219,7 @@ static void Chassis_Feedback_Updata(chassis_control_t *mini_chassis_feedback_upd
     {
         return;
     }
-	if(mini_chassis_feedback_updata->chassis_follow.gimbal_change==CHASSIS_FOLLOW_GIMABL_NOMAL)//之后需要改
+	if(mini_chassis_feedback_updata->chassis_follow.gimbal_change==CHASSIS_FOLLOW_GIMABL_NOMAL)
 	{   
 		if(mini_chassis_feedback_updata->gimbal_yaw_motor->ecd==0)
 		{
@@ -279,7 +279,7 @@ static void Chassis_Control_Cacl(chassis_control_t *mini_chassis_control_cacl)
     for (uint8_t i = 0; i < 4; i++)
     {
         mini_chassis_control_cacl->chassis_speed_pid[i].ki=0.20+1.0*exp(-0.001*fabs(speed_ave)-1.8);
-        mini_chassis_control_cacl->chassis_speed_pid[i].max_iout=fmin((440 + 6 * fabs(speed_ave / 100)),10000);
+        mini_chassis_control_cacl->chassis_speed_pid[i].max_iout=fmin((440 + 6 * fabs(speed_ave / 100)),1000);
         mini_chassis_control_cacl->chassis_motor[i].give_current=pid_calc(&mini_chassis_control_cacl->chassis_speed_pid[i],mini_chassis_control_cacl->chassis_motor[i].speed_rpm,mini_chassis_control_cacl->chassis_motor[i].speed_set+mini_chassis_control_cacl->chassis_gyro*CHASSIS_SOLLOW_GIMBAL_FORWARD_KP);
     }
     for(uint8_t i=0;i<4;i++)
@@ -327,7 +327,6 @@ static void Chassis_Action_To_Control_Cacl(chassis_control_t *mini_chassis_actio
         {
             mini_chassis_action_to_control_cacl->wz_nomal_speed=CHASSIS_SPEED_TOP_CAP_OFF;
         }
-        
         if(mini_chassis_action_to_control_cacl->chassis_top_direction == CHASSIS_TOP_INVE)
         {
             mini_chassis_action_to_control_cacl->wz_nomal_speed = mini_chassis_action_to_control_cacl->wz_nomal_speed;
@@ -341,27 +340,27 @@ static void Chassis_Action_To_Control_Cacl(chassis_control_t *mini_chassis_actio
     {   
 		if(mini_chassis_action_to_control_cacl->chassis_mode==CHASSIS_FOLLOW_GIMBAL)
         {
-			// if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change!=mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_last)
-			// {
-			// 	mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_flag=1;
-			// }
-			// if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_flag==1)
-			// {   mini_chassis_action_to_control_cacl->wz_nomal_speed = 0;
-			// 	if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_time<=YAW_CHANGE_WAIT_TIME/2)
-			// 	{
-			// 		mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_time+=1;
+			if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change!=mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_last)
+			{
+				mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_flag=1;
+			}
+			if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_flag==1)
+			{   mini_chassis_action_to_control_cacl->wz_nomal_speed = 0;
+				if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_time<=YAW_CHANGE_WAIT_TIME/2)
+				{
+					mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_time+=1;
 					
-			// 	}
-			// 	else
-			// 	{
-			// 		mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_flag=0;
-			// 		mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_time=0;
-			// 	}
-			// }
-			// else
-			// {
+				}
+				else
+				{
+					mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_flag=0;
+					mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change_chassis_time=0;
+				}
+			}
+			else
+			{
 				mini_chassis_action_to_control_cacl->wz_nomal_speed=pid_calc(&mini_chassis_action_to_control_cacl->chassis_follow_gimbal_pid,mini_chassis_action_to_control_cacl->relative_angle,mini_chassis_action_to_control_cacl->set_relative_angle);
-			// }	
+			}	
 			
         }
         else if(CHASSIS_NO_FOLLOW_GIMBAL)
@@ -369,21 +368,15 @@ static void Chassis_Action_To_Control_Cacl(chassis_control_t *mini_chassis_actio
             mini_chassis_action_to_control_cacl->wz_nomal_speed = 0;
         } 
     }
-    // mini_chassis_action_to_control_cacl->vx_set=mini_chassis_action_to_control_cacl->vx_nomal_speed+mini_chassis_action_to_control_cacl->vx_add_speed;
-    // mini_chassis_action_to_control_cacl->vy_set=mini_chassis_action_to_control_cacl->vy_nomal_speed+mini_chassis_action_to_control_cacl->vy_add_speed;
-    // mini_chassis_action_to_control_cacl->wz_set=mini_chassis_action_to_control_cacl->wz_nomal_speed+mini_chassis_action_to_control_cacl->wz_add_speed;
-    
-
-       mini_chassis_action_to_control_cacl->vx_set=mini_chassis_action_to_control_cacl->vx_nomal_speed;
-       mini_chassis_action_to_control_cacl->vy_set=mini_chassis_action_to_control_cacl->vy_nomal_speed;
-       mini_chassis_action_to_control_cacl->wz_set=mini_chassis_action_to_control_cacl->wz_nomal_speed;
-    
-	// if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change==CHASSIS_FOLLOW_GIMABL_CHANGE)
-	// {
-	// 	mini_chassis_action_to_control_cacl->vx_set=-mini_chassis_action_to_control_cacl->vx_set;
-	// 	mini_chassis_action_to_control_cacl->vy_set=-mini_chassis_action_to_control_cacl->vy_set;
-	// }
-    if(mini_chassis_action_to_control_cacl->chassis_mode==CHASSIS_FOLLOW_GIMBAL)//回头研究一下
+    mini_chassis_action_to_control_cacl->vx_set=mini_chassis_action_to_control_cacl->vx_nomal_speed+mini_chassis_action_to_control_cacl->vx_add_speed;
+    mini_chassis_action_to_control_cacl->vy_set=mini_chassis_action_to_control_cacl->vy_nomal_speed+mini_chassis_action_to_control_cacl->vy_add_speed;
+    mini_chassis_action_to_control_cacl->wz_set=mini_chassis_action_to_control_cacl->wz_nomal_speed+mini_chassis_action_to_control_cacl->wz_add_speed;
+	if(mini_chassis_action_to_control_cacl->chassis_follow.gimbal_change==CHASSIS_FOLLOW_GIMABL_CHANGE)
+	{
+		mini_chassis_action_to_control_cacl->vx_set=-mini_chassis_action_to_control_cacl->vx_set;
+		mini_chassis_action_to_control_cacl->vy_set=-mini_chassis_action_to_control_cacl->vy_set;
+	}
+    if(mini_chassis_action_to_control_cacl->chassis_mode==CHASSIS_FOLLOW_GIMBAL)
     {  
 		    cos_yaw=cos(mini_chassis_action_to_control_cacl->relative_angle);
 			sin_yaw=sin(mini_chassis_action_to_control_cacl->relative_angle);
@@ -392,17 +385,17 @@ static void Chassis_Action_To_Control_Cacl(chassis_control_t *mini_chassis_actio
 			mini_chassis_action_to_control_cacl->vx_set = vx*cos_yaw + vy*sin_yaw;//跟随相对平滑处理
 			mini_chassis_action_to_control_cacl->vy_set = -vx*sin_yaw + vy*cos_yaw;
 	}
-	if(mini_chassis_action_to_control_cacl->chassis_top_mode==TOP_OFF)//有待考究
+	if(mini_chassis_action_to_control_cacl->chassis_top_mode==TOP_OFF)
 	{
 		if(__fabs(mini_chassis_action_to_control_cacl->wz_set)>800)
 		{
 			mini_chassis_action_to_control_cacl->vx_set= mini_chassis_action_to_control_cacl->vx_set*0.8;
 		}
 	}
-	mini_chassis_action_to_control_cacl->wz_set=First_Lpf_Calc(&mini_chassis_action_to_control_cacl->chassis_cmd_wz_lpf,mini_chassis_action_to_control_cacl->wz_set);
-    mini_chassis_action_to_control_cacl->vx_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_vx);
-    mini_chassis_action_to_control_cacl->vy_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_vy);
-    mini_chassis_action_to_control_cacl->wz_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_w);
+	// mini_chassis_action_to_control_cacl->wz_set=First_Lpf_Calc(&mini_chassis_action_to_control_cacl->chassis_cmd_wz_lpf,mini_chassis_action_to_control_cacl->wz_set);
+    // mini_chassis_action_to_control_cacl->vx_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_vx);
+    // mini_chassis_action_to_control_cacl->vy_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_vy);
+    //mini_chassis_action_to_control_cacl->wz_set=slope_plan(&mini_chassis_action_to_control_cacl->chassis_w);
     Chassis_Vector_To_Mecaum_Speed(mini_chassis_action_to_control_cacl);
 }
 

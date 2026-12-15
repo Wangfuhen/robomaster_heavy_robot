@@ -81,16 +81,16 @@
 #define CHASSIS_SPEED_PID_I 0.15f                   // 轮速环积分系数的初始值
 #define CHASSIS_SPEED_PID_D 10.0f  // 轮速环微分系数
 #define CHASSIS_SPEED_PID_MAX_OUT MAX_CURRENT_3508  // 轮速环输出电流指令的限幅
-#define CHASSIS_SPEED_PID_MAX_I_OUT 2000.0f         // 轮速环积分限幅参数的初始值
+#define CHASSIS_SPEED_PID_MAX_I_OUT 20000.0f         // 轮速环积分限幅参数的初始值
 #define CHASSIS_SPEED_PID_MAX_P_OUT  10000.0f
 /*chassis follow_gimbal_pid*/
-#define CHASSIS_FOLLOW_GIMBAL_PID_P 50000.0f  // 云台跟随角度环比例系数
+#define CHASSIS_FOLLOW_GIMBAL_PID_P 30000.0f  // 云台跟随角度环比例系数
 #define CHASSIS_FOLLOW_GIMBAL_PID_I 0.0f  // 云台跟随角度环积分系数
 #define CHASSIS_FOLLOW_GIMBAL_PID_D 3100.0f  // 云台跟随角度环微分系数
-#define CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT 30000.0f  // 云台跟随角度环输出限幅
+#define CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT 3000.0f  // 云台跟随角度环输出限幅
 #define CHASSIS_FOLLOW_GIMBAL_PID_MAX_I_OUT 1500.0f  // 云台跟随角度环积分限幅
 
-#define CHASSIS_SOLLOW_GIMBAL_FORWARD_KP  0.07f  // 陀螺仪 Z 轴角速度到轮速补偿量的系数
+#define CHASSIS_SOLLOW_GIMBAL_FORWARD_KP  0.00f  // 陀螺仪 Z 轴角速度到轮速补偿量的系数
 
 /*chassis_power_buffer_control*/
 #define BUFFER_PID_P            -2.5f  // 缓冲能量控制的比例系数

@@ -125,7 +125,7 @@ static void Chassis_Init(chassis_control_t *mini_chassis_init)
     /*PID≥ı ºªØ*/
     for(int i=0;i<4;i++)
     {
-         pid_init(&mini_chassis_init->chassis_speed_pid[i],PID_DELTA,chassis_motor_speed_pid,CHASSIS_SPEED_PID_MAX_OUT,CHASSIS_SPEED_PID_MAX_I_OUT);
+         pid_init_chassis_Mecanum(&mini_chassis_init->chassis_speed_pid[i],PID_DELTA,chassis_motor_speed_pid,CHASSIS_SPEED_PID_MAX_OUT,CHASSIS_SPEED_PID_MAX_P_OUT,CHASSIS_SPEED_PID_MAX_I_OUT);
     }
     pid_init(&mini_chassis_init->chassis_follow_gimbal_pid,PID_POSITION,chassis_follow_gimbal_pid,CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT,CHASSIS_FOLLOW_GIMBAL_PID_MAX_I_OUT);
     pid_init(&mini_chassis_init->rm_buffer_control_pid,PID_POSITION,chassis_buffer_pid,BUFFER_PID_MAX_OUT,BUFFER_PID_MAX_I_OUT);
@@ -279,8 +279,8 @@ static void Chassis_Control_Cacl(chassis_control_t *mini_chassis_control_cacl)
     for (uint8_t i = 0; i < 4; i++)
     {
         mini_chassis_control_cacl->chassis_speed_pid[i].ki=0.20+1.0*exp(-0.001*fabs(speed_ave)-1.8);
-        mini_chassis_control_cacl->chassis_speed_pid[i].max_iout=fmin((440 + 6 * fabs(speed_ave / 100)),1000);
-        mini_chassis_control_cacl->chassis_motor[i].give_current=pid_calc(&mini_chassis_control_cacl->chassis_speed_pid[i],mini_chassis_control_cacl->chassis_motor[i].speed_rpm,mini_chassis_control_cacl->chassis_motor[i].speed_set+mini_chassis_control_cacl->chassis_gyro*CHASSIS_SOLLOW_GIMBAL_FORWARD_KP);
+        mini_chassis_control_cacl->chassis_speed_pid[i].max_iout=fmin((440 + 6 * fabs(speed_ave / 100)),5000);
+        mini_chassis_control_cacl->chassis_motor[i].give_current=pid_calc_Mecanum(&mini_chassis_control_cacl->chassis_speed_pid[i],mini_chassis_control_cacl->chassis_motor[i].speed_rpm,mini_chassis_control_cacl->chassis_motor[i].speed_set+mini_chassis_control_cacl->chassis_gyro*CHASSIS_SOLLOW_GIMBAL_FORWARD_KP);
     }
     for(uint8_t i=0;i<4;i++)
     {

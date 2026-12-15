@@ -115,6 +115,53 @@ fp32 pid_calc(pid_type_def *user_pid,fp32 feed_back,fp32 set) //½øÐÐpid¼ÆËã pid½
 
 }
 
+
+fp32 pid_calc_Mecanum(pid_type_def *user_pid,fp32 feed_back,fp32 set) //
+{
+    if(user_pid==NULL)
+    {
+        return 0.0f;
+    }
+    else
+    {
+        user_pid->error[2]=user_pid->error[1];
+        user_pid->error[1]=user_pid->error[0];
+        user_pid->set=set;
+        user_pid->feed_back=feed_back;
+        user_pid->error[0]=set-feed_back;
+        if(user_pid->mode==PID_POSITION) //Î»ÖÃÊ½
+        {
+            user_pid->pout=user_pid->kp*user_pid->error[0];
+            user_pid->iout+=user_pid->ki*user_pid->error[0];
+            user_pid->dout=user_pid->kd*(user_pid->error[0]-user_pid->error[1]);
+            if(user_pid->max_iout!=0)
+            {
+                LimitMax(user_pid->iout,user_pid->max_iout);//»ý·ÖÏÞ¶È
+            }
+            user_pid->out=user_pid->pout+user_pid->iout+user_pid->dout;
+            LimitMax(user_pid->out,user_pid->max_out); //Êä³öÏÞ·ù
+        }
+        else if(user_pid->mode==PID_DELTA)
+        {
+            user_pid->pout=user_pid->kp*(user_pid->error[0]-user_pid->error[1]); //Î»ÖÃd
+             if(user_pid->max_pout!=0)
+            {
+                LimitMax(user_pid->pout,user_pid->max_pout);//»ý·ÖÏÞ¶È
+            }
+            user_pid->iout=user_pid->ki*user_pid->error[0];  //Î»ÖÃp
+			user_pid->dbuf[2]=user_pid->dbuf[1];
+			user_pid->dbuf[1]=user_pid->dbuf[0];
+			user_pid->dbuf[0]=(user_pid->error[0]-2*user_pid->error[1]+user_pid->error[2]);
+            user_pid->dout=user_pid->kd*user_pid->dbuf[0];  //Îó²îÎ¢·Ö
+            user_pid->out+=(user_pid->pout+user_pid->iout+user_pid->dout);
+            LimitMax(user_pid->out,user_pid->max_out);  //Êä³öÏÞ·ù
+        }
+        return user_pid->out;
+    }
+    
+
+}
+
 fp32 pid_calc_gimbal(pid_type_def *user_pid,fp32 feed_back,fp32 set)
 {
     if(user_pid==NULL)

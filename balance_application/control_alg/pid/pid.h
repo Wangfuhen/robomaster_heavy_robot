@@ -41,6 +41,8 @@ extern void pid_clear(pid_type_def *user_pid);
 
 extern fp32 pid_calc(pid_type_def *user_pid,fp32 feed_back,fp32 set);
 
+extern fp32 pid_calc_Mecanum(pid_type_def *user_pid,fp32 feed_back,fp32 set) ;
+
 extern fp32 pid_calc_gimbal(pid_type_def *user_pid,fp32 feed_back,fp32 set);//对云台进行特殊处理 慎用
 
 #endif

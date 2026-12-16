@@ -54,8 +54,8 @@
 #define LEFT         1               // 左拨杆下标配置（预留）
 #define RIGHT        0               // 右拨杆下标配置（预留）
 #define ACTION_FLAG  80              // 摇杆触发动作的阈值（预留）
-#define RC_X_SENSE   48              // 纵向遥控量到速度给定的倍率
-#define RC_Y_SENSE   48              // 横向遥控量到速度给定的倍率
+#define RC_X_SENSE   30              // 纵向遥控量到速度给定的倍率
+#define RC_Y_SENSE   30              // 横向遥控量到速度给定的倍率
 
 
 /* 底盘键盘控制位 */
@@ -81,13 +81,13 @@
 #define CHASSIS_SPEED_PID_I 0.15f                   // 轮速环积分系数的初始值
 #define CHASSIS_SPEED_PID_D 10.0f  // 轮速环微分系数
 #define CHASSIS_SPEED_PID_MAX_OUT MAX_CURRENT_3508  // 轮速环输出电流指令的限幅
-#define CHASSIS_SPEED_PID_MAX_I_OUT 20000.0f         // 轮速环积分限幅参数的初始值
-#define CHASSIS_SPEED_PID_MAX_P_OUT  10000.0f
+#define CHASSIS_SPEED_PID_MAX_I_OUT 10000.0f         // 轮速环积分限幅参数的初始值
+#define CHASSIS_SPEED_PID_MAX_P_OUT  5000.0f
 /*chassis follow_gimbal_pid*/
-#define CHASSIS_FOLLOW_GIMBAL_PID_P 30000.0f  // 云台跟随角度环比例系数
+#define CHASSIS_FOLLOW_GIMBAL_PID_P 50000.0f  // 云台跟随角度环比例系数
 #define CHASSIS_FOLLOW_GIMBAL_PID_I 0.0f  // 云台跟随角度环积分系数
-#define CHASSIS_FOLLOW_GIMBAL_PID_D 3100.0f  // 云台跟随角度环微分系数
-#define CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT 3000.0f  // 云台跟随角度环输出限幅
+#define CHASSIS_FOLLOW_GIMBAL_PID_D 3000.0f  // 云台跟随角度环微分系数
+#define CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT 10000.0f  // 云台跟随角度环输出限幅
 #define CHASSIS_FOLLOW_GIMBAL_PID_MAX_I_OUT 1500.0f  // 云台跟随角度环积分限幅
 
 #define CHASSIS_SOLLOW_GIMBAL_FORWARD_KP  0.00f  // 陀螺仪 Z 轴角速度到轮速补偿量的系数

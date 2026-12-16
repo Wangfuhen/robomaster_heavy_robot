@@ -513,6 +513,12 @@ static void Chassis_Power_Speed_Control(chassis_control_t *hero_chassis_power_sp
     user_chassis_power=hero_chassis_power_speed_control->chassis_power_use;
 	chassos_buffer_rm_use=rm_chassis_power_buffer-hero_chassis_power_speed_control->chassis_buffer_user;
 	chassis_power_max=rm_chassis_power_limit+chassis_cap_gain+pid_calc(&hero_chassis_power_speed_control->rm_buffer_control_pid,rm_chassis_power_buffer,20);
+#if CHASSIS_POWER_TEST_ON
+	//台架调试：临时覆盖功率上限，忽略裁判系统功率上限、超电和缓冲能量计算
+	chassis_power_max=CHASSIS_POWER_TEST_LIMIT_W;
+#endif
+	//把实际生效的功率上限同步到结构体，便于 VOFA/Watch 调试
+	hero_chassis_power_speed_control->chassis_power_max=chassis_power_max;
 	if(user_chassis_power<=chassis_power_max)
 	{
 		for(uint8_t i=0;i<4;i++)

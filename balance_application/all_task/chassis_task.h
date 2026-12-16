@@ -54,8 +54,8 @@
 #define LEFT         1               // 左拨杆下标配置（预留）
 #define RIGHT        0               // 右拨杆下标配置（预留）
 #define ACTION_FLAG  80              // 摇杆触发动作的阈值（预留）
-#define RC_X_SENSE   30              // 纵向遥控量到速度给定的倍率
-#define RC_Y_SENSE   30              // 横向遥控量到速度给定的倍率
+#define RC_X_SENSE   8              // 纵向遥控量到速度给定的倍率
+#define RC_Y_SENSE   8              // 横向遥控量到速度给定的倍率
 
 
 /* 底盘键盘控制位 */
@@ -77,7 +77,7 @@
 #define CHASSIS_FOLLOW_GIMBAL_ANGLE_CHANGE 0.0f      // 掉头跟随的目标相对角（rad，预留）
 
 /*chassis speed_pid*/
-#define CHASSIS_SPEED_PID_P 20.0f  // 轮速环比例系数
+#define CHASSIS_SPEED_PID_P 25.0f  // 轮速环比例系数
 #define CHASSIS_SPEED_PID_I 0.15f                   // 轮速环积分系数的初始值
 #define CHASSIS_SPEED_PID_D 10.0f  // 轮速环微分系数
 #define CHASSIS_SPEED_PID_MAX_OUT MAX_CURRENT_3508  // 轮速环输出电流指令的限幅
@@ -85,10 +85,10 @@
 #define CHASSIS_SPEED_PID_MAX_P_OUT  5000.0f
 /*chassis follow_gimbal_pid*/
 #define CHASSIS_FOLLOW_GIMBAL_PID_P 50000.0f  // 云台跟随角度环比例系数
-#define CHASSIS_FOLLOW_GIMBAL_PID_I 0.0f  // 云台跟随角度环积分系数
-#define CHASSIS_FOLLOW_GIMBAL_PID_D 3000.0f  // 云台跟随角度环微分系数
+#define CHASSIS_FOLLOW_GIMBAL_PID_I 300.0f  // 云台跟随角度环积分系数
+#define CHASSIS_FOLLOW_GIMBAL_PID_D 0.0f  // 云台跟随角度环微分系数
 #define CHASSIS_FOLLOW_GIMBAL_PID_MAX_OUT 10000.0f  // 云台跟随角度环输出限幅
-#define CHASSIS_FOLLOW_GIMBAL_PID_MAX_I_OUT 1500.0f  // 云台跟随角度环积分限幅
+#define CHASSIS_FOLLOW_GIMBAL_PID_MAX_I_OUT 4000.0f  // 云台跟随角度环积分限幅
 
 #define CHASSIS_SOLLOW_GIMBAL_FORWARD_KP  0.00f  // 陀螺仪 Z 轴角速度到轮速补偿量的系数
 
@@ -108,8 +108,11 @@
 #define CHASSIS_SPEED_TOP_CAP_ON  26000.0f       // 开启超电模式时的小陀螺旋转给定幅值
 #define CHASSIS_SPEED_TOP_CAP_OFF 26000.0f  // 关闭超电模式时的小陀螺旋转给定幅值
 
-//底盘功率测试开关
-#define CHASSIS_POWER_TEST_ON 1  // 功率测试开关（预留）
+//底盘功率测试开关（台架调试用）
+//CHASSIS_POWER_TEST_ON=1：忽略裁判系统功率上限、超电和缓冲能量计算，强制使用 CHASSIS_POWER_TEST_LIMIT_W
+//测试完成后请改回 0；比赛时必须为 0
+#define CHASSIS_POWER_TEST_ON 0
+#define CHASSIS_POWER_TEST_LIMIT_W 55.0f
 //功率拟合
 #define K0 0.6641993412640775f  // 电机功率模型的常数项
 #define K1 0.006444284468539646f  // 电机功率模型的电流一次项系数

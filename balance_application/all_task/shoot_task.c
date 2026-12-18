@@ -6,6 +6,10 @@
 // 射击系统LQR控制器参数
 fp32 shoot_lqr[5]= {0.0f,1500.0f,0.0f,1000.0f,0.0f};
 
+// 拨弹盘慢动调试参数：每个控制周期(约1ms)目标角度增量，约10°/s
+#define TRIGGER_SLOW_ANGLE_STEP     0.01f
+static uint8_t trigger_slow_flag;   // 1：正在慢动
+
 // 静态函数声明
 static void Shoot_Init(hero_shoot_t *shoot_init);                     // 射击系统初始化
 static void Shoot_Cacl_Loop(hero_shoot_t *shoot_cacl);                // 射击计算循环
@@ -18,6 +22,7 @@ static void shoot_speed_set(hero_shoot_t *shoot_speed_set);            // 射击速
 static void shoot_power_set(hero_shoot_t *shoot_speed_set);            // 枪口热量控制
 static void shoot_bullet_control(hero_shoot_t *shooot_bullet_control); // 射击频率控制
 static void trigger_motor_turn_back(hero_shoot_t *shoot_block);        // 射击堵转控制
+static fp32 trigger_lqr_calc(trigger_motor_t *trigger);                // 拨弹盘LQR计算
 
 // 全局射击系统结构体
 hero_shoot_t hero_shoot;
@@ -25,6 +30,7 @@ gimbal_control_t mini_gimbal;
 
 int cnt_shoot = 0;
 float tem_shoot_current=0.0f;
+int feedforward_current=400;
 
 /**
   * @brief 射击系统任务
@@ -38,20 +44,21 @@ void Shoot_Task(void const * argument)
       Shoot_Feedback_Updata(&hero_shoot);
     while(1)
     {
-        // 设置射击模式
-        Shoot_Mode_Set(&hero_shoot);
         // 更新反馈数据
         Shoot_Feedback_Updata(&hero_shoot);
+        // 设置射击模式
+        Shoot_Mode_Set(&hero_shoot);
         // 设置控制量
         Shoot_Control_Set(&hero_shoot);
         // 计算循环
         Shoot_Cacl_Loop(&hero_shoot);
          
         // 注释掉的实际CAN通信代码
-       CAN_cmd_shoot(hero_shoot.shoot_motor_1.give_current,hero_shoot.shoot_motor_2.give_current,hero_shoot.shoot_motor_3.give_current);
+       
+       CAN_cmd_shoot_two_fire(hero_shoot.shoot_motor_right.give_current,hero_shoot.shoot_motor_left.give_current);
        //tem_shoot_current = hero_shoot.trigger_motor.give_current=1000.0f;
        abs_limit(&hero_shoot.trigger_motor.give_current, 10000.0f);
-		CAN_cmd_trigger(hero_shoot.trigger_motor.give_current, mini_gimbal.yaw_gimbal_motor.gimbal_motor_measure->ecd);
+	    CAN_cmd_trigger(hero_shoot.trigger_motor.give_current, mini_gimbal.yaw_gimbal_motor.gimbal_motor_measure->ecd);
 
         
        cnt_shoot++;
@@ -68,9 +75,9 @@ static void Shoot_Init(hero_shoot_t *shoot_init)
     // 获取遥控器数据指针
     shoot_init->shoot_dt7_remote_control = get_dt7_remote_control_point();
     // 获取射击电机测量数据指针
-    shoot_init->shoot_motor_1.shoot_motor_measure = get_motor_gimbal_fire_right_measure_point();
-    shoot_init->shoot_motor_2.shoot_motor_measure = get_motor_gimbal_fire_left_measure_point();
-    shoot_init->shoot_motor_3.shoot_motor_measure = get_motor_gimbal_fire_down_measure_point();
+    shoot_init->shoot_motor_right.shoot_motor_measure = get_motor_gimbal_fire_right_measure_point();
+    shoot_init->shoot_motor_left.shoot_motor_measure = get_motor_gimbal_fire_left_measure_point();
+    //shoot_init->shoot_motor_3.shoot_motor_measure = get_motor_gimbal_fire_down_measure_point();
     // 获取拨弹电机测量数据指针
     shoot_init->trigger_motor.trigger_motor_measure = get_motor_gimbal_trigger_measure_point();
     // 获取云台控制指针
@@ -79,6 +86,7 @@ static void Shoot_Init(hero_shoot_t *shoot_init)
     // 初始化状态
     shoot_init->shoot_mode = SHOOT_STOP;
     shoot_init->trigger_motor.trigger_mode = TRIGGER_STOP;
+    shoot_init->trigger_motor.single_fire_flag = 0;
     shoot_init->fire_flag_change = 0;
     shoot_init->fire_flag_time = 0;
     
@@ -97,14 +105,14 @@ static void Shoot_Init(hero_shoot_t *shoot_init)
     // 摩擦轮电机PID初始化
     static const fp32 fire1_speed_pid[3] = {FIRE1_SPEED_PID_KP, FIRE1_SPEED_PID_KI, FIRE1_SPEED_PID_KD};
     static const fp32 fire2_speed_pid[3] = {FIRE2_SPEED_PID_KP, FIRE2_SPEED_PID_KI, FIRE2_SPEED_PID_KD};
-    static const fp32 fire3_speed_pid[3] = {FIRE3_SPEED_PID_KP, FIRE3_SPEED_PID_KI, FIRE3_SPEED_PID_KD};
+    //static const fp32 fire3_speed_pid[3] = {FIRE3_SPEED_PID_KP, FIRE3_SPEED_PID_KI, FIRE3_SPEED_PID_KD};
     
-    pid_init(&shoot_init->shoot_motor_1.pid_shoot_speed, PID_DELTA, fire1_speed_pid, 
-             FIRE_FIRE_PID_MAX_OUT, FIRE_FIRE_PID_MAX_IOUT);
-    pid_init(&shoot_init->shoot_motor_2.pid_shoot_speed, PID_DELTA, fire2_speed_pid, 
-             FIRE_FIRE_PID_MAX_OUT, FIRE_FIRE_PID_MAX_IOUT);
-    pid_init(&shoot_init->shoot_motor_3.pid_shoot_speed, PID_DELTA, fire3_speed_pid, 
-             FIRE_FIRE_PID_MAX_OUT, FIRE_FIRE_PID_MAX_IOUT);
+    pid_init_shoot(&shoot_init->shoot_motor_right.pid_shoot_speed, PID_DELTA, fire1_speed_pid, 
+             FIRE_FIRE_PID_MAX_OUT, FIRE_FIRE_PID_MAX_POUT);
+    pid_init_shoot(&shoot_init->shoot_motor_left.pid_shoot_speed, PID_DELTA, fire2_speed_pid, 
+             FIRE_FIRE_PID_MAX_OUT, FIRE_FIRE_PID_MAX_POUT);
+    // pid_init(&shoot_init->shoot_motor_3.pid_shoot_speed, PID_DELTA, fire3_speed_pid, 
+    //          FIRE_FIRE_PID_MAX_OUT, FIRE_FIRE_PID_MAX_IOUT);
 		
 }
 
@@ -114,27 +122,46 @@ static void Shoot_Init(hero_shoot_t *shoot_init)
   */
 static void Shoot_Mode_Set(hero_shoot_t *shoot_mode)
 {
-    // 比赛模式（右拨杆上）
-    if(switch_is_up(shoot_mode->shoot_dt7_remote_control->rc.s[RIGHT]))
+    const RC_ctrl_t *remote = shoot_mode->shoot_dt7_remote_control;
+    const uint8_t left_switch = remote->rc.s[LEFT];
+    const uint8_t right_switch = remote->rc.s[RIGHT];
+    const uint8_t right_is_up = switch_is_up(right_switch);
+    const uint8_t left_is_up = switch_is_up(left_switch);
+    trigger_motor_t *trigger = &shoot_mode->trigger_motor;
+    trigger_mode_e trigger_mode = TRIGGER_STOP;
+
+    // 右下左上拨轮下拉单发，其余正向连发；右中左上退弹，右上保留比赛档。
+    if (left_is_up && (switch_is_down(right_switch) || right_is_up))
+    {
+        trigger_mode = (switch_is_down(right_switch) && remote->rc.ch[4] < -300) ?
+                       TRIGGER_SINGLE : TRIGGER_READY;
+    }
+    else if ((left_is_up && switch_is_mid(right_switch)) ||
+             (right_is_up && switch_is_down(left_switch)))
+    {
+        trigger_mode = TRIGGER_REVERSE;
+    }
+
+    if (right_is_up)
     {
         // 按键触发射击模式切换（有防抖延时）
-        if(shoot_mode->shoot_dt7_remote_control->key.v & FIRE_ON && 
-           shoot_mode->fire_flag_change == 0 && 
+        if(remote->key.v & FIRE_ON &&
+           shoot_mode->fire_flag_change == 0 &&
            shoot_mode->fire_flag_time >= 500)
         {
             shoot_mode->fire_flag_change = 1;
             shoot_mode->shoot_mode = SHOOT_START;  // 启动射击
             shoot_mode->fire_flag_time = 0;
         }
-        else if(shoot_mode->shoot_dt7_remote_control->key.v & FIRE_ON && 
-                shoot_mode->fire_flag_change == 1 && 
+        else if(remote->key.v & FIRE_ON &&
+                shoot_mode->fire_flag_change == 1 &&
                 shoot_mode->fire_flag_time >= 500)
         {
             shoot_mode->fire_flag_change = 0;
             shoot_mode->fire_flag_time = 0;
             shoot_mode->shoot_mode = SHOOT_STOP;  // 停止射击
         }
-        
+
         // 防抖计时器更新（防止溢出）
         if(shoot_mode->fire_flag_time < 1000)
         {
@@ -145,19 +172,20 @@ static void Shoot_Mode_Set(hero_shoot_t *shoot_mode)
             shoot_mode->fire_flag_time = 1000;
         }
     }
-    else  // 调试模式
+    else
     {
-        // 左拨杆上为启动射击
-        if(switch_is_up(shoot_mode->shoot_dt7_remote_control->rc.s[LEFT])  ||  (switch_is_down(shoot_mode->shoot_dt7_remote_control->rc.s[LEFT])&&(switch_is_down(shoot_mode->shoot_dt7_remote_control->rc.s[RIGHT]))))
-        {  
-            shoot_mode->shoot_mode = SHOOT_START;
-        }
-				
-        else
+        // 手动档切换时从实际角度重新计步，清掉上一档的堵转计时。
+        if (trigger_mode != trigger->trigger_mode)
         {
-            shoot_mode->shoot_mode = SHOOT_STOP;
+            trigger->trigger_motor_angle_set = trigger->add_angle;
+            trigger->tigger_bolck.block_time = 0;
+            trigger->tigger_bolck.reverse_time = 0;
+            trigger->single_fire_flag = 0;
         }
+        shoot_mode->shoot_mode = trigger_mode == TRIGGER_STOP ? SHOOT_STOP : SHOOT_START;
     }
+
+    trigger->trigger_mode = shoot_mode->shoot_mode == SHOOT_START ? trigger_mode : TRIGGER_STOP;
 }
 
 /**
@@ -173,12 +201,12 @@ static void Shoot_Feedback_Updata(hero_shoot_t *shoot_feedback_updata)
         shoot_feedback_updata->trigger_motor.trigger_motor_measure->speed_rpm * MOTOR_RPM_TO_SPEED;
     
     // 摩擦轮电机速度反馈
-    shoot_feedback_updata->shoot_motor_1.feedback_speed = 
-        shoot_feedback_updata->shoot_motor_1.shoot_motor_measure->speed_rpm;
-    shoot_feedback_updata->shoot_motor_2.feedback_speed = 
-        shoot_feedback_updata->shoot_motor_2.shoot_motor_measure->speed_rpm;
-    shoot_feedback_updata->shoot_motor_3.feedback_speed = 
-        shoot_feedback_updata->shoot_motor_3.shoot_motor_measure->speed_rpm;
+    shoot_feedback_updata->shoot_motor_right.feedback_speed = 
+        shoot_feedback_updata->shoot_motor_right.shoot_motor_measure->speed_rpm;
+    shoot_feedback_updata->shoot_motor_left.feedback_speed = 
+        shoot_feedback_updata->shoot_motor_left.shoot_motor_measure->speed_rpm;
+    // shoot_feedback_updata->shoot_motor_3.feedback_speed = 
+    //     shoot_feedback_updata->shoot_motor_3.shoot_motor_measure->speed_rpm;
     
     // 鼠标按键状态
     shoot_feedback_updata->last_press_r = shoot_feedback_updata->last_press_l;
@@ -200,7 +228,19 @@ static void Shoot_Feedback_Updata(hero_shoot_t *shoot_feedback_updata)
     }
     
     // 累加角度计算（编码器值转换为角度）
-    shoot_feedback_updata->trigger_motor.add_angle += (shoot_feedback_updata->trigger_motor.dials_ecd_count / 8192) * 18.947368 / 3.16;
+    shoot_feedback_updata->trigger_motor.add_angle += (shoot_feedback_updata->trigger_motor.dials_ecd_count / 8192) * 19.2 / (117/37) * (360.0f / 387.5f);
+}
+
+/**
+  * @brief 拨弹盘LQR计算
+  * @param trigger: 拨弹盘电机结构体指针
+  * @return 拨弹盘电机输出电流
+  */
+static fp32 trigger_lqr_calc(trigger_motor_t *trigger)
+{
+    fp32 feedback[3] = {trigger->add_angle, trigger->feedback_speed, trigger->feedback_current};
+    fp32 setpoint[3] = {trigger->trigger_motor_angle_set, 0, 0};
+    return lqr_cal(&trigger->lqr, feedback, setpoint);
 }
 
 /**
@@ -209,56 +249,73 @@ static void Shoot_Feedback_Updata(hero_shoot_t *shoot_feedback_updata)
   */
 static void Shoot_Control_Set(hero_shoot_t *shoot_control_set)
 {
-    // 射击停止模式
-    if(shoot_control_set->shoot_mode == SHOOT_STOP)
+    // 慢动调试：左右拨杆都在中位时摩擦轮停转，拨弹盘缓慢正转
+    if (switch_is_mid(shoot_control_set->shoot_dt7_remote_control->rc.s[LEFT]) &&
+        switch_is_mid(shoot_control_set->shoot_dt7_remote_control->rc.s[RIGHT]))
     {
-        // 摩擦轮速度设为0
-        shoot_control_set->shoot_motor_1.speed_set = 0;
-        shoot_control_set->shoot_motor_2.speed_set = 0;
-        shoot_control_set->shoot_motor_3.speed_set = 0;
-        
-        // 拨弹电机速度控制
-        shoot_control_set->trigger_motor.give_current = 
-            pid_calc(&shoot_control_set->trigger_motor.speed_pid, 
-                    shoot_control_set->trigger_motor.feedback_speed,
-                    shoot_control_set->trigger_motor.trigger_motor_speed_set);
+        if (trigger_slow_flag == 0)
+        {
+            shoot_control_set->trigger_motor.trigger_motor_angle_set =
+                shoot_control_set->trigger_motor.add_angle;   // 从当前角度起步
+            trigger_slow_flag = 1;
+        }
+        shoot_control_set->shoot_motor_right.speed_set = 0;
+        shoot_control_set->shoot_motor_left.speed_set = 0;
+        shoot_control_set->trigger_motor.trigger_motor_angle_set += TRIGGER_SLOW_ANGLE_STEP;
+        shoot_control_set->trigger_motor.give_current =
+            trigger_lqr_calc(&shoot_control_set->trigger_motor);
     }
-    else  // 射击启动模式
+    else
     {
-        // 执行射击控制逻辑
-        shoot_power_set(shoot_control_set);         // 热量控制
-        shoot_speed_set(shoot_control_set);         // 速度控制
-        shoot_bullet_control(shoot_control_set);    // 射击频率控制
-        trigger_motor_turn_back(shoot_control_set); // 堵转检测控制  临时关闭，调试
-        
-        // LQR控制器计算拨弹电机电流
-        fp32 feed_back_triiger[3] = {
-            shoot_control_set->trigger_motor.add_angle,
-            shoot_control_set->trigger_motor.feedback_speed,
-            shoot_control_set->trigger_motor.feedback_current
-        };
-        fp32 set_trigger[3] = {
-            shoot_control_set->trigger_motor.trigger_motor_angle_set,
-            0,
-            0
-        };
-        shoot_control_set->trigger_motor.give_current = 
-            lqr_cal(&shoot_control_set->trigger_motor.lqr, feed_back_triiger, set_trigger);
+        if (trigger_slow_flag == 1)
+        {
+            // 退出慢动时目标角对齐实际角度，避免拨杆回位后突然补转
+            shoot_control_set->trigger_motor.trigger_motor_angle_set =
+                shoot_control_set->trigger_motor.add_angle;
+            trigger_slow_flag = 0;
+        }
+
+        // 射击停止模式
+        if(shoot_control_set->shoot_mode == SHOOT_STOP)
+        {
+            // 摩擦轮速度设为0
+            shoot_control_set->shoot_motor_right.speed_set = 0;
+            shoot_control_set->shoot_motor_left.speed_set = 0;
+            // shoot_control_set->shoot_motor_3.speed_set = 0;
+
+            // 拨弹电机速度控制
+            shoot_control_set->trigger_motor.give_current = 
+                pid_calc(&shoot_control_set->trigger_motor.speed_pid, 
+                        shoot_control_set->trigger_motor.feedback_speed,
+                        shoot_control_set->trigger_motor.trigger_motor_speed_set);
+        }
+        else  // 射击启动模式
+        {
+            // 执行射击控制逻辑
+            shoot_power_set(shoot_control_set);         // 热量控制
+            shoot_speed_set(shoot_control_set);         // 速度控制
+            shoot_bullet_control(shoot_control_set);    // 射击频率控制
+            trigger_motor_turn_back(shoot_control_set); // 堵转控制
+
+            // LQR控制器计算拨弹电机电流
+            shoot_control_set->trigger_motor.give_current =
+                trigger_lqr_calc(&shoot_control_set->trigger_motor);
+        }
     }
     
     // 摩擦轮电机PID控制
-    shoot_control_set->shoot_motor_1.give_current = 
-        pid_calc(&shoot_control_set->shoot_motor_1.pid_shoot_speed,
-                shoot_control_set->shoot_motor_1.feedback_speed,
-                shoot_control_set->shoot_motor_1.speed_set);
-    shoot_control_set->shoot_motor_2.give_current = 
-        pid_calc(&shoot_control_set->shoot_motor_2.pid_shoot_speed,
-                shoot_control_set->shoot_motor_2.feedback_speed,
-                shoot_control_set->shoot_motor_2.speed_set);
-    shoot_control_set->shoot_motor_3.give_current = 
-        pid_calc(&shoot_control_set->shoot_motor_3.pid_shoot_speed,
-                shoot_control_set->shoot_motor_3.feedback_speed,
-                shoot_control_set->shoot_motor_3.speed_set);
+    shoot_control_set->shoot_motor_right.give_current = 
+        pid_calc(&shoot_control_set->shoot_motor_right.pid_shoot_speed,
+                shoot_control_set->shoot_motor_right.feedback_speed,
+                shoot_control_set->shoot_motor_right.speed_set)+feedforward_current;
+    shoot_control_set->shoot_motor_left.give_current = 
+        pid_calc(&shoot_control_set->shoot_motor_left.pid_shoot_speed,
+                shoot_control_set->shoot_motor_left.feedback_speed,
+                shoot_control_set->shoot_motor_left.speed_set)-feedforward_current;
+    // shoot_control_set->shoot_motor_3.give_current = 
+    //     pid_calc(&shoot_control_set->shoot_motor_3.pid_shoot_speed,
+    //             shoot_control_set->shoot_motor_3.feedback_speed,
+    //             shoot_control_set->shoot_motor_3.speed_set);
 }
 
 /**
@@ -268,6 +325,11 @@ static void Shoot_Control_Set(hero_shoot_t *shoot_control_set)
 static void Shoot_Cacl_Loop(hero_shoot_t *shoot_cacl)
 {
     // 预留的计算函数，可根据需要添加其他计算逻辑
+    if (shoot_cacl->trigger_motor.trigger_mode == TRIGGER_REVERSE)
+    {
+        shoot_cacl->shoot_motor_right.give_current=0;
+        shoot_cacl->shoot_motor_left.give_current=0;
+    }
 }
 
 /**
@@ -299,18 +361,19 @@ static fp32 Motor_Ecd_To_Angle(uint16_t ecd, uint16_t ecd_zero_angle_set)
   */
 static void shoot_speed_set(hero_shoot_t *shoot_speed_set)
 {
-  if((switch_is_up(shoot_speed_set->shoot_dt7_remote_control->rc.s[LEFT])))  // 设置摩擦轮电机目标速度
-	{shoot_speed_set->shoot_motor_1.speed_set =-5000;  // 右摩擦轮
-    shoot_speed_set->shoot_motor_2.speed_set = 5000;   // 左摩擦轮
-    shoot_speed_set->shoot_motor_3.speed_set = 4100;   // 下摩擦轮
-	}
-	else
-	{
-		 shoot_speed_set->shoot_motor_1.speed_set = 0;
-       shoot_speed_set->shoot_motor_2.speed_set = 0;
-       shoot_speed_set->shoot_motor_3.speed_set = 0;
-		
-	}
+    if (shoot_speed_set->trigger_motor.trigger_mode == TRIGGER_READY ||
+        shoot_speed_set->trigger_motor.trigger_mode == TRIGGER_SINGLE)
+    {
+        shoot_speed_set->shoot_motor_right.speed_set = -8000;  // 右摩擦轮   负值顺时针
+        shoot_speed_set->shoot_motor_left.speed_set = 8000;   // 左摩擦轮   正值逆时针
+        // shoot_speed_set->shoot_motor_3.speed_set = 4100;   // 下摩擦轮
+    }
+    else
+    {
+        shoot_speed_set->shoot_motor_right.speed_set = 0;
+        shoot_speed_set->shoot_motor_left.speed_set = 0;
+        // shoot_speed_set->shoot_motor_3.speed_set = 0;
+    }
 }
 
 /**
@@ -321,93 +384,63 @@ static void shoot_power_set(hero_shoot_t *shoot_speed_set)
 {
     // 热量限制标志位（此处暂时设为1，实际应有热量计算逻辑）
     shoot_speed_set->trigger_motor.fire_power_flag = 1;
-    
-    // 根据按键设置射击频率
-    if(switch_is_up(shoot_speed_set->shoot_dt7_remote_control->rc.s[LEFT]))
-    {
-        shoot_speed_set->trigger_motor.shoot_ban_hz = 300; // 普通射击模式
-    }
-    else
-    {
-            shoot_speed_set->trigger_motor.shoot_ban_hz = 1000;
-    }
+
+    // 打弹和退弹使用原来的拨弹间隔。
+    shoot_speed_set->trigger_motor.shoot_ban_hz =
+        shoot_speed_set->trigger_motor.trigger_mode == TRIGGER_READY ?1000 : 1000;
 }
 
-  float need_angle = 40.3f;
+  float need_angle = 45.0f;
 /**
   * @brief 射击频率控制
   * @param shooot_bullet_control: 射击系统结构体指针
   */
 static void shoot_bullet_control(hero_shoot_t *shooot_bullet_control)
 {
-    // 射击触发条件判断：鼠标左键或遥控器通道4或自动射击模式
-    if(((shooot_bullet_control->press_l == 1) || 
-        shooot_bullet_control->shoot_dt7_remote_control->rc.ch[4] >= 300 || 
-        (shooot_bullet_control->gimbal->hero_pc->pc_fire_mode == 2 && 
-         shooot_bullet_control->gimbal->gimbal_mode == GIMBAL_AUTO)) && 
-       (shooot_bullet_control->trigger_motor.shoot_ban_time_hz == 0) && 
-       shooot_bullet_control->trigger_motor.fire_power_flag == 1)
+    trigger_motor_t *trigger = &shooot_bullet_control->trigger_motor;
+
+    // 单发档每次进入只补一个拨弹角度，换档后重新允许单发。
+    if (trigger->trigger_mode == TRIGGER_SINGLE)
     {
-        if(shooot_bullet_control->trigger_motor.shoot_ban_time_hz == 0)
+        if (trigger->single_fire_flag == 0 && trigger->fire_power_flag == 1)
         {
-            // 启动射击计时
-            shooot_bullet_control->trigger_motor.shoot_ban_time_hz = 1;
-            shooot_bullet_control->trigger_motor.fire_ban_hz = 1;
-            //shoot_ban_time_hz：开始记录两次拨弹之间的间隔
-            //fire_ban_hz：标记本轮需要更新一次目标角度
+            trigger->single_fire_flag = 1;
+            trigger->trigger_motor_angle_set += need_angle;
+        }
+        return;
+    }
+
+    // 鼠标左键、拨轮或自瞄发出拨弹请求。
+    if ((shooot_bullet_control->press_l == 1 ||
+         shooot_bullet_control->shoot_dt7_remote_control->rc.ch[4] >= 300 ||
+         (shooot_bullet_control->gimbal->hero_pc->pc_fire_mode == 2 &&
+          shooot_bullet_control->gimbal->gimbal_mode == GIMBAL_AUTO)) &&
+        trigger->shoot_ban_time_hz == 0 && trigger->fire_power_flag == 1)
+    {
+        trigger->shoot_ban_time_hz = 1;
+        trigger->fire_ban_hz = 1;
+    }
+
+    if (trigger->shoot_ban_time_hz != 0)
+    {
+        trigger->shoot_ban_time_hz++;
+        if (trigger->shoot_ban_time_hz > trigger->shoot_ban_hz)
+        {
+            trigger->shoot_ban_time_hz = 0;
         }
     }
-    
-    // 射击计时器管理
-    if(shooot_bullet_control->trigger_motor.shoot_ban_time_hz != 0)
+
+    if (trigger->fire_ban_hz == 1)
     {
-        shooot_bullet_control->trigger_motor.shoot_ban_time_hz++;
-        if(shooot_bullet_control->trigger_motor.shoot_ban_time_hz > 
-           shooot_bullet_control->trigger_motor.shoot_ban_hz)
+        if (trigger->trigger_mode == TRIGGER_READY)
         {
-            shooot_bullet_control->trigger_motor.shoot_ban_time_hz = 0;
+            trigger->trigger_motor_angle_set += need_angle;
         }
-    }
-    
-    // 设置拨弹电机目标角度
-    if(shooot_bullet_control->trigger_motor.fire_ban_hz == 1)
-    {
-         if(switch_is_down(shooot_bullet_control->shoot_dt7_remote_control->rc.s[LEFT]))
-        // 控制拨弹盘旋转一个弹仓位置（40度）
-       { 
-      
-        shooot_bullet_control->trigger_motor.trigger_motor_angle_set -= need_angle;
-        // if(__fabs(shooot_bullet_control->trigger_motor.trigger_motor_angle_set - 
-        //          shooot_bullet_control->trigger_motor.add_angle) < need_angle)
-        //     {
-        //         shooot_bullet_control->trigger_motor.trigger_motor_angle_set -= need_angle;
-        //     }
-        //     else
-        //     {
-        //         shooot_bullet_control->trigger_motor.trigger_motor_angle_set = 
-        //             shooot_bullet_control->trigger_motor.add_angle - need_angle;
-        //     }
-		}
-		else if (switch_is_up(shooot_bullet_control->shoot_dt7_remote_control->rc.s[LEFT]))
-		{
-					
-            shooot_bullet_control->trigger_motor.trigger_motor_angle_set += need_angle;
-            // if(__fabs(shooot_bullet_control->trigger_motor.trigger_motor_angle_set - 
-            //     shooot_bullet_control->trigger_motor.add_angle) > need_angle)
-            // {
-            //     shooot_bullet_control->trigger_motor.trigger_motor_angle_set += need_angle;
-            // }
-            // else
-            // {
-            //     shooot_bullet_control->trigger_motor.trigger_motor_angle_set = 
-            //         shooot_bullet_control->trigger_motor.add_angle + need_angle;
-            // }
-					
-		}
-				
-				
-			
-        shooot_bullet_control->trigger_motor.fire_ban_hz = 0;
+        else if (trigger->trigger_mode == TRIGGER_REVERSE)
+        {
+            trigger->trigger_motor_angle_set -= need_angle;
+        }
+        trigger->fire_ban_hz = 0;
     }
 }
 
@@ -432,7 +465,8 @@ static void trigger_motor_turn_back(hero_shoot_t *shoot_block)
     {
         if(shoot_block->trigger_motor.tigger_bolck.reverse_time == 1)
         {  
-            if(switch_is_up(shoot_block->shoot_dt7_remote_control->rc.s[LEFT]))
+            if (shoot_block->trigger_motor.trigger_mode == TRIGGER_READY ||
+                shoot_block->trigger_motor.trigger_mode == TRIGGER_SINGLE)
             // 设置反转角度
            { shoot_block->trigger_motor.trigger_motor_angle_set = 
                 shoot_block->trigger_motor.add_angle + block_need_angle;}
